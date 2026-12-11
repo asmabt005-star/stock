@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#4f46e5">
+<title>{% if page!='login' %}{{nav[page]}} · {% endif %}{{org.app}}</title>
+<link rel="stylesheet" href="/static/style.css"></head><body>
+{% macro icon(name) %}<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{icons[name]|safe}}</svg>{% endmacro %}
+{% macro mark() %}<span class="logo-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">{{icons['articles']|safe}}</svg></span>{% endmacro %}
+{% macro field(name,label,type='text',value='',required=true,placeholder='') %}<label>{{label}}<input name="{{name}}" type="{{type}}" value="{{value}}" placeholder="{{placeholder}}" {% if required %}required{% endif %} {% if type=='number' %}min="0" step="1"{% endif %}></label>{% endmacro %}
+{% macro select(name,label,rows,id='id',text='nom') %}<label>{{label}}<select name="{{name}}" required><option value="">— Sélectionner —</option>{% for r in rows %}<option value="{{r[id]}}">{{r[text]}}{% if r.ref is defined %} · {{r.ref}}{% endif %}{% if r.inventaire is defined %} · {{r.inventaire}}{% endif %}{% if r.beneficiaire is defined %} · {{r.beneficiaire}}{% endif %}</option>{% endfor %}</select></label>{% endmacro %}
+{% macro hidden() %}<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="cle" value="{{cle}}">{% endmacro %}
+{% macro op_table(rows) %}<div class="scroll"><table><thead><tr><th>Document</th><th>Date (UTC)</th><th>Article / inventaire</th><th>Magasin</th><th>Qté</th><th>Variation</th><th>Bénéficiaire</th><th>PDF</th></tr></thead><tbody>{% for r in rows %}<tr id="op-{{r.id}}"><td><strong>{{numero(r)}}</strong></td><td>{{r.date_op[:10]}}</td><td>{{r.article}}{% if r.inventaire %}<small>{{r.inventaire}}</small>{% endif %}</td><td>{{r.magasin}}</td><td>{{r.qte}}</td><td class="{{'positive' if r.delta>0 else 'negative' if r.delta<0 else ''}}">{{'%+d'|format(r.delta)}}</td><td>{{r.beneficiaire or '—'}}</td><td><a href="/document/{{r.id}}.pdf" target="_blank" rel="noopener">Ouvrir PDF</a></td></tr>{% else %}<tr><td colspan="8" class="empty">Aucune opération enregistrée.</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
+{% macro alert_table(d) %}<div class="scroll"><table><thead><tr><th>Type</th><th>Référence / équipement</th><th>Situation</th></tr></thead><tbody>{% for s in d[0] %}<tr><td><span class="tag {{'red' if s.qte==0 else 'amber'}}">{{'Rupture' if s.qte==0 else 'Stock faible'}}</span></td><td>{{s.article}}<small>{{s.magasin}}</small></td><td>{{s.qte}} / seuil {{s.seuil}}</td></tr>{% endfor %}{% for f in d[1] %}<tr><td><span class="tag amber">Retard</span></td><td>{{f.inventaire}}<small>{{f.beneficiaire}}</small></td><td>Échéance {{f.echeance}}</td></tr>{% endfor %}{% for e in d[2] %}<tr><td><span class="tag amber">Indisponible</span></td><td>{{e.inventaire}}<small>{{e.article}}</small></td><td>{{e.statut}}</td></tr>{% endfor %}{% if not d[0] and not d[1] and not d[2] %}<tr><td colspan="3" class="empty">Aucune alerte active.</td></tr>{% endif %}</tbody></table></div>{% endmacro %}
+{% macro statut(v) %}<span class="tag {{'green' if v in ['disponible','bon'] else 'blue' if v=='affecte' else 'amber'}}">{{v}}</span>{% endmacro %}
+
+{% if page=='login' %}
+<main class="login">
+  <section class="login-hero">
+    <div class="logo">{{mark()}}<div><strong>{{org.app}}</strong><small>{{org.faculte}}</small></div></div>
+    <div><h2>Gérez vos stocks et votre patrimoine en toute simplicité.</h2><p>Entrées, sorties, décharges et réintégrations, avec bons PDF et traçabilité complète.</p>
+      <div class="feat"><span>{{icon('stocks')}} Stocks par magasin avec seuils d'alerte</span><span>{{icon('decharge')}} Documents PDF prêts à signer</span><span>{{icon('audit')}} Journal immuable et audit</span></div></div>
+    <small style="color:#c7d2fe;position:relative;z-index:1">{{org.universite}} · {{org.faculte}}</small>
+  </section>
+  <section class="login-side"><div class="login-card">
+    <h1>Connexion</h1><p>Entrez vos identifiants pour accéder à l'application.</p>
+    {% if flash %}<div role="status" class="notice">{{flash}}</div>{% endif %}
+    <form method="post" class="login-form">{{hidden()}}{{field('username','Identifiant','text','',true,'ex. admin')}}{{field('password','Mot de passe','password','',true,'••••••••••••')}}<button>Se connecter</button></form>
+  </div></section>
+</main>
+{% else %}
+<aside id="sidebar">
+  <div class="logo">{{mark()}}<div><strong>{{org.app}}</strong><small>{{org.faculte}}</small></div></div>
+  <nav>{% for g in groups %}{% set items=g[1]|reject('in',[] if user.role=='admin' else ['comptes','audit'])|list %}{% if items %}<div class="nav-group"><span>{{g[0]}}</span>{% for key in items %}<a href="/{{key}}" class="{{'active' if page==key else ''}}">{{icon(key)}}{{nav[key]}}</a>{% endfor %}</div>{% endif %}{% endfor %}</nav>
+  <div class="aside-footer">{{org.universite}}</div>
+</aside>
+<main class="workspace">
+<header class="topbar">
+  <div class="topbar-left"><button type="button" class="menu-btn" id="menuBtn" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><div><p class="eyebrow">{{org.faculte}}</p><h1>{{nav[page]}}</h1></div></div>
+  <div class="profile"><div class="who"><b>{{user.username}}</b><small>{{user.role}}</small></div><span class="avatar">{{user.username[:1]}}</span><form method="post" action="/logout">{{hidden()}}<button class="secondary">Déconnexion</button></form></div>
+</header>
+<div class="content">
+{% if flash %}<div class="notice" role="status">{{flash}}</div>{% endif %}
+
+{% if page=='dashboard' %}
+{% set mx=(stocks|map(attribute='qte')|max) if stocks else 1 %}
+<div class="metrics">{% for name,value,c in [('Références',counts.articles,'#4f46e5'),('Magasins',counts.magasins,'#0ea5e9'),('Unités disponibles',counts.qte,'#10b981'),('Décharges actives',counts.affectations,'#f59e0b'),('Entrées ce mois',counts.entrees,'#7c3aed'),('Sorties ce mois',counts.sorties,'#ef4444')] %}<div class="metric" style="--c:{{c}}"><span>{{name}}</span><strong>{{value}}</strong></div>{% endfor %}</div>
+<div class="grid-2">
+  <section class="panel"><h2>État des stocks</h2>{% if stocks %}<div class="bars">{% for s in stocks %}<div class="bar-row"><div class="name">{{s.article}}<small>{{s.magasin}}</small></div><div class="bar-track"><div class="bar-fill {{'out' if s.qte==0 else 'low' if s.qte<=s.seuil else ''}}" style="width:{{ [ (s.qte*100/(mx or 1)), 2 ]|max if s.qte>0 else 0 }}%"></div></div><b>{{s.qte}}</b></div>{% endfor %}</div>{% else %}<p class="empty">Aucun stock enregistré pour le moment.</p>{% endif %}</section>
+  <section class="panel"><h2>Alertes actives</h2>{{alert_table(alert_data)}}</section>
+</div>
+<section class="panel"><h2>Derniers mouvements</h2>{{op_table(operations)}}</section>
+
+{% elif page=='magasins' %}
+{% if user.role in ['admin','magasinier'] %}<section class="panel"><h2>Nouveau magasin</h2><form method="post" class="fields">{{hidden()}}{{field('code','Code')}}{{field('nom','Nom')}}{{field('localisation','Localisation')}}<button>Ajouter le magasin</button></form></section>{% endif %}
+<section class="panel"><h2>Référentiel des magasins</h2><div class="scroll"><table><thead><tr><th>Code</th><th>Nom</th><th>Localisation</th></tr></thead><tbody>{% for r in magasins %}<tr><td><strong>{{r.code}}</strong></td><td>{{r.nom}}</td><td>{{r.localisation}}</td></tr>{% else %}<tr><td colspan="3" class="empty">Aucun magasin.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% elif page=='articles' %}
+{% if user.role in ['admin','magasinier'] %}<section class="panel"><h2>Nouvelle référence</h2><form method="post" class="fields">{{hidden()}}{{field('ref','Référence')}}{{field('nom','Désignation')}}{{field('categorie','Catégorie')}}{{field('unite','Unité','text','unité')}}<label>Type<select name="type"><option value="consommable">Consommable</option><option value="durable">Durable / inventorié</option></select></label><button>Ajouter l'article</button></form></section>{% endif %}
+<section class="panel"><h2>Catalogue</h2><div class="scroll"><table><thead><tr><th>Référence</th><th>Désignation</th><th>Catégorie</th><th>Unité</th><th>Type</th></tr></thead><tbody>{% for r in articles %}<tr><td><strong>{{r.ref}}</strong></td><td>{{r.nom}}</td><td>{{r.categorie}}</td><td>{{r.unite}}</td><td><span class="tag {{'blue' if r.type=='durable' else 'green'}}">{{r.type}}</span></td></tr>{% else %}<tr><td colspan="5" class="empty">Aucun article.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% elif page=='stocks' %}
+{% if user.role in ['admin','magasinier'] %}<section class="panel"><h2>Seuil d'alerte par magasin et article</h2><form method="post" class="fields">{{hidden()}}{{select('magasin_id','Magasin',magasins)}}{{select('article_id','Article',articles)}}{{field('seuil','Seuil minimum','number','5')}}<button>Enregistrer</button></form></section>{% endif %}
+<section class="panel"><h2>Quantités distribuables</h2><div class="scroll"><table><thead><tr><th>Magasin</th><th>Référence</th><th>Article</th><th>Disponible</th><th>Seuil</th><th>État</th></tr></thead><tbody>{% for r in stocks %}<tr><td>{{r.magasin}}</td><td>{{r.ref}}</td><td>{{r.article}}</td><td><strong>{{r.qte}}</strong> {{r.unite}}</td><td>{{r.seuil}}</td><td><span class="tag {{'red' if r.qte==0 else 'amber' if r.qte<=r.seuil else 'green'}}">{{'Rupture' if r.qte==0 else 'Faible' if r.qte<=r.seuil else 'Normal'}}</span></td></tr>{% else %}<tr><td colspan="6" class="empty">Aucun stock.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% elif page in labels %}
+{% if user.role=='magasinier' %}<section class="panel"><h2>Nouvelle opération confirmée</h2><p class="muted">La confirmation enregistre immédiatement le mouvement. Vérifiez les données et les autorisations avant de valider.</p><form method="post" class="fields">{{hidden()}}
+{% if page in ['entree','sortie'] %}{{select('magasin_id','Magasin',magasins)}}{{select('article_id','Article',articles)}}{{field('qte','Quantité','number','1')}}{% endif %}
+{% if page=='entree' %}{{field('justificatif','Fournisseur / facture / origine')}}<label>Prix unitaire (DA)<input name="prix" type="number" min="0" step="0.01" value="0"></label>{{field('inventaire','N° inventaire (durable uniquement)','text','',false)}}{{field('serie','N° de série','text','',false)}}{% endif %}
+{% if page=='decharge' %}{{select('equipement_id','Équipement disponible',equipements,text='article')}}{{field('echeance','Retour prévu (facultatif)','date','',false)}}{% endif %}
+{% if page in ['sortie','decharge'] %}{{field('beneficiaire','Bénéficiaire / réceptionnaire')}}{{field('structure','Structure bénéficiaire')}}{% if page=='sortie' %}{{field('justificatif','Référence de demande / autorisation')}}{% else %}{{field('justificatif','Référence de sortie / autorisation','text','',false)}}{% endif %}{% endif %}
+{% if page=='reintegration' %}{{select('affectation_id','Décharge active',affectations,text='article')}}{{select('magasin_id','Magasin destinataire',magasins)}}{{field('justificatif','Motif de restitution','text','',false)}}{% endif %}
+{% if page in ['entree','reintegration'] %}<label>État constaté<select name="etat"><option value="bon">Bon état / distribuable</option><option value="endommage">Endommagé / maintenance</option><option value="hors_service">Hors service / isolé</option></select></label>{% endif %}<label class="wide">Observations<textarea name="notes" maxlength="1000" rows="2"></textarea></label><button>Confirmer et générer le PDF</button></form></section>{% endif %}
+<section class="panel"><h2>Historique — {{labels[page]}}</h2>{{op_table(operations)}}</section>
+
+{% elif page=='equipements' %}
+<section class="panel"><h2>Équipements inventoriés</h2><div class="scroll"><table><thead><tr><th>Inventaire</th><th>Article</th><th>Série</th><th>Magasin</th><th>État</th><th>Statut</th></tr></thead><tbody>{% for e in equipements %}<tr><td><strong>{{e.inventaire}}</strong></td><td>{{e.article}}</td><td>{{e.serie or '—'}}</td><td>{{e.magasin}}</td><td>{{e.etat}}</td><td>{{statut(e.statut)}}</td></tr>{% else %}<tr><td colspan="6" class="empty">Aucun équipement.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel"><h2>Affectations actives</h2><div class="scroll"><table><thead><tr><th>Inventaire</th><th>Bénéficiaire</th><th>Structure</th><th>Échéance</th></tr></thead><tbody>{% for f in affectations %}<tr><td><strong>{{f.inventaire}}</strong></td><td>{{f.beneficiaire}}</td><td>{{f.structure}}</td><td>{{f.echeance or '—'}}</td></tr>{% else %}<tr><td colspan="4" class="empty">Aucune affectation active.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% elif page=='alertes' %}<section class="panel"><h2>Alertes calculées en temps réel</h2>{{alert_table(alert_data)}}</section>
+{% elif page=='journal' %}<section class="panel"><h2>Journal des mouvements validés</h2>{{op_table(operations)}}</section>
+
+{% elif page=='comptes' %}
+<section class="panel"><h2>Créer un compte</h2><form method="post" class="fields">{{hidden()}}{{field('username','Identifiant')}}{{field('password','Mot de passe (12 caractères minimum)','password')}}<label>Rôle<select name="role"><option value="consultation">Consultation</option><option value="magasinier">Magasinier</option><option value="admin">Administrateur</option></select></label><button>Créer le compte</button></form></section>
+<section class="panel"><h2>Utilisateurs</h2><div class="scroll"><table><thead><tr><th>Identifiant</th><th>Rôle</th></tr></thead><tbody>{% for u in comptes %}<tr><td><strong>{{u.username}}</strong></td><td><span class="tag blue">{{u.role}}</span></td></tr>{% endfor %}</tbody></table></div></section>
+
+{% elif page=='demandes' %}
+<section class="panel"><h2>Demandes de matériel</h2><p class="muted">Espace prévu pour déposer et suivre les demandes des départements, laboratoires et enseignants.</p><div class="notice">Module d'interface — le workflow et l'enregistrement en base nécessitent l'ajout du modèle Demande côté backend.</div><form class="fields" onsubmit="event.preventDefault();alert('Interface de démonstration : connecter le module Demandes au backend.');"><label>Demandeur<input required placeholder="Nom et prénom"></label><label>Structure<input required placeholder="Département / laboratoire"></label><label>Article demandé<input required placeholder="Désignation"></label><label>Quantité<input type="number" min="1" value="1"></label><label class="wide">Motif<textarea rows="2" placeholder="Justification de la demande"></textarea></label><button type="submit">Préparer la demande</button></form></section>
+<section class="panel"><h2>Mes demandes</h2><p class="empty">Aucune demande enregistrée.</p></section>
+
+{% elif page=='validations' %}
+<section class="panel"><h2>Validation administrative</h2><div class="notice">Circuit cible : Enseignant → Chef de département → Doyen / Secrétaire général → Magasinier. Cette interface est préparée, mais les statuts et validations ne sont pas encore persistés.</div><div class="scroll"><table><thead><tr><th>Référence</th><th>Demandeur</th><th>Structure</th><th>Article</th><th>Statut</th><th>Décision</th></tr></thead><tbody><tr><td colspan="6" class="empty">Aucune demande à valider.</td></tr></tbody></table></div></section>
+
+{% elif page=='inventaire' %}
+<section class="panel"><h2>Inventaire physique</h2><p class="muted">Liste des équipements inventoriés actuellement enregistrés dans le système.</p><div class="scroll"><table><thead><tr><th>N° inventaire</th><th>Article</th><th>Magasin</th><th>État</th><th>Statut</th></tr></thead><tbody>{% for e in equipements %}<tr><td><strong>{{e.inventaire}}</strong></td><td>{{e.article}}</td><td>{{e.magasin}}</td><td>{{e.etat}}</td><td>{{statut(e.statut)}}</td></tr>{% else %}<tr><td colspan="5" class="empty">Aucun équipement inventorié.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% elif page=='rapports' %}
+<section class="panel"><div class="panel-head"><h2>Rapports et statistiques</h2><button type="button" onclick="window.print()">{{icon('rapports')}} Imprimer / Enregistrer en PDF</button></div><p class="muted">Synthèse basée sur les données réellement enregistrées. Lignes de stock : <strong>{{stocks|length}}</strong> · Derniers mouvements : <strong>{{operations|length}}</strong></p>{{op_table(operations)}}</section>
+
+{% elif page in ['transferts','fournisseurs'] %}
+<section class="panel"><h2>{{nav[page]}}</h2><div class="notice">Cette rubrique figure dans l'interface cible du projet, mais son modèle de données et ses opérations backend ne sont pas encore implémentés. Aucun enregistrement fictif n'est affiché.</div><p class="empty">Module en attente de connexion au backend.</p></section>
+
+{% elif page=='audit' %}
+<section class="panel"><h2>Journal d'audit</h2><div class="scroll"><table><thead><tr><th>Date (UTC)</th><th>Utilisateur</th><th>Action</th><th>Détail</th></tr></thead><tbody>{% for r in audit %}<tr><td>{{r.date_op}}</td><td>{{r.username}}</td><td><span class="tag blue">{{r.action}}</span></td><td>{{r.detail}}</td></tr>{% else %}<tr><td colspan="4" class="empty">Aucune action.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+</div>
+<footer>{{org.app}} · {{org.faculte}} · {{org.universite}}</footer>
+</main>
+{% endif %}
+<script src="/static/app.js"></script>
+</body></html>
